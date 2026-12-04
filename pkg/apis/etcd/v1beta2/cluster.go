@@ -162,6 +162,15 @@ type PodPolicy struct {
 	// '.cluster.local'.
 	// The default is to not set a cluster domain explicitly.
 	ClusterDomain string `json:"ClusterDomain"`
+
+	// LivenessProbe overrides or customizes the default liveness probe for the etcd container.
+	LivenessProbe *v1.Probe `json:"livenessProbe,omitempty"`
+
+	// ReadinessProbe overrides or customizes the default readiness probe for the etcd container.
+	ReadinessProbe *v1.Probe `json:"readinessProbe,omitempty"`
+
+	// StartupProbe overrides or customizes the default startup probe for the etcd container.
+	StartupProbe *v1.Probe `json:"startupProbe,omitempty"`
 }
 
 // TODO: move this to initializer

@@ -163,6 +163,64 @@ func NewEtcdProbe(isSecure bool) *v1.Probe {
 	}
 }
 
+func mergeProbe(base, override *v1.Probe) *v1.Probe {
+	if override == nil {
+		return base
+	}
+	if base == nil {
+		return override.DeepCopy()
+	}
+
+	res := base.DeepCopy()
+	switch {
+	case override.Exec != nil || override.TCPSocket != nil || override.GRPC != nil:
+		res.ProbeHandler = *override.ProbeHandler.DeepCopy()
+	case override.HTTPGet != nil:
+		if res.HTTPGet == nil {
+			res.ProbeHandler = *override.ProbeHandler.DeepCopy()
+		} else {
+			if override.HTTPGet.Path != "" {
+				res.HTTPGet.Path = override.HTTPGet.Path
+			}
+			if override.HTTPGet.Port.IntVal != 0 || override.HTTPGet.Port.StrVal != "" {
+				res.HTTPGet.Port = override.HTTPGet.Port
+			}
+			if override.HTTPGet.Host != "" {
+				res.HTTPGet.Host = override.HTTPGet.Host
+			}
+			if override.HTTPGet.Scheme != "" {
+				res.HTTPGet.Scheme = override.HTTPGet.Scheme
+			}
+			if len(override.HTTPGet.HTTPHeaders) > 0 {
+				res.HTTPGet.HTTPHeaders = make([]v1.HTTPHeader, len(override.HTTPGet.HTTPHeaders))
+				copy(res.HTTPGet.HTTPHeaders, override.HTTPGet.HTTPHeaders)
+			}
+		}
+	}
+
+	if override.InitialDelaySeconds > 0 {
+		res.InitialDelaySeconds = override.InitialDelaySeconds
+	}
+	if override.TimeoutSeconds > 0 {
+		res.TimeoutSeconds = override.TimeoutSeconds
+	}
+	if override.PeriodSeconds > 0 {
+		res.PeriodSeconds = override.PeriodSeconds
+	}
+	if override.SuccessThreshold > 0 {
+		res.SuccessThreshold = override.SuccessThreshold
+	}
+	if override.FailureThreshold > 0 {
+		res.FailureThreshold = override.FailureThreshold
+	}
+	if override.TerminationGracePeriodSeconds != nil {
+		grace := *override.TerminationGracePeriodSeconds
+		res.TerminationGracePeriodSeconds = &grace
+	}
+
+	return res
+}
+
 func applyPodPolicy(clusterName string, pod *v1.Pod, policy *api.PodPolicy) {
 	if policy == nil {
 		return
@@ -185,6 +243,9 @@ func applyPodPolicy(clusterName string, pod *v1.Pod, policy *api.PodPolicy) {
 		pod.Spec.Containers[i] = containerWithRequirements(pod.Spec.Containers[i], policy.Resources)
 		if pod.Spec.Containers[i].Name == "etcd" {
 			pod.Spec.Containers[i].Env = append(pod.Spec.Containers[i].Env, policy.EtcdEnv...)
+			pod.Spec.Containers[i].LivenessProbe = mergeProbe(pod.Spec.Containers[i].LivenessProbe, policy.LivenessProbe)
+			pod.Spec.Containers[i].ReadinessProbe = mergeProbe(pod.Spec.Containers[i].ReadinessProbe, policy.ReadinessProbe)
+			pod.Spec.Containers[i].StartupProbe = mergeProbe(pod.Spec.Containers[i].StartupProbe, policy.StartupProbe)
 		}
 	}
 

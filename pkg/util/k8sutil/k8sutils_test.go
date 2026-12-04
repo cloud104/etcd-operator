@@ -19,6 +19,9 @@ import (
 
 	api "github.com/cloud104/etcd-operator/pkg/apis/etcd/v1beta2"
 	"github.com/cloud104/etcd-operator/pkg/util/etcdutil"
+	v1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 func TestDefaultBusyboxImageName(t *testing.T) {
@@ -122,4 +125,87 @@ func TestNewEtcdPodProbes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCustomPodPolicyProbes(t *testing.T) {
+	m := &etcdutil.Member{
+		Name:      "k8s-test",
+		Namespace: "tstetcd03",
+	}
+	initialCluster := []string{"k8s-test=http://k8s-test.k8s.tstetcd03.svc:2380"}
+
+	t.Run("partial probe override keeps default handler and unset fields", func(t *testing.T) {
+		cs := api.ClusterSpec{
+			Version:    "3.5.16",
+			Repository: "quay.io/coreos/etcd",
+			Pod: &api.PodPolicy{
+				StartupProbe: &v1.Probe{
+					TimeoutSeconds:   20,
+					FailureThreshold: 36,
+				},
+				ReadinessProbe: &v1.Probe{
+					TimeoutSeconds: 12,
+				},
+				LivenessProbe: &v1.Probe{
+					PeriodSeconds: 90,
+				},
+			},
+		}
+
+		pod := NewEtcdPod(m, initialCluster, "k8s", "new", "token", cs, metav1.OwnerReference{})
+		c := pod.Spec.Containers[0]
+
+		if c.StartupProbe.HTTPGet == nil || c.StartupProbe.HTTPGet.Path != "/livez" || c.StartupProbe.HTTPGet.Port.IntVal != 2381 {
+			t.Fatalf("expected startupProbe to keep default /livez:2381 handler, got %+v", c.StartupProbe.HTTPGet)
+		}
+		if c.StartupProbe.TimeoutSeconds != 20 || c.StartupProbe.FailureThreshold != 36 || c.StartupProbe.PeriodSeconds != 10 {
+			t.Errorf("unexpected startupProbe timers: %+v", c.StartupProbe)
+		}
+
+		if c.ReadinessProbe.HTTPGet == nil || c.ReadinessProbe.HTTPGet.Path != "/readyz" {
+			t.Fatalf("expected readinessProbe to keep default /readyz handler, got %+v", c.ReadinessProbe.HTTPGet)
+		}
+		if c.ReadinessProbe.TimeoutSeconds != 12 || c.ReadinessProbe.PeriodSeconds != 5 {
+			t.Errorf("unexpected readinessProbe timers: %+v", c.ReadinessProbe)
+		}
+
+		if c.LivenessProbe.HTTPGet == nil || c.LivenessProbe.HTTPGet.Path != "/livez" {
+			t.Fatalf("expected livenessProbe to keep default /livez handler, got %+v", c.LivenessProbe.HTTPGet)
+		}
+		if c.LivenessProbe.PeriodSeconds != 90 || c.LivenessProbe.TimeoutSeconds != 10 {
+			t.Errorf("unexpected livenessProbe timers: %+v", c.LivenessProbe)
+		}
+	})
+
+	t.Run("full probe override replaces handler and timers", func(t *testing.T) {
+		cs := api.ClusterSpec{
+			Version:    "3.5.16",
+			Repository: "quay.io/coreos/etcd",
+			Pod: &api.PodPolicy{
+				StartupProbe: &v1.Probe{
+					ProbeHandler: v1.ProbeHandler{
+						HTTPGet: &v1.HTTPGetAction{
+							Path:   "/health",
+							Port:   intstr.FromInt(2381),
+							Scheme: v1.URISchemeHTTP,
+						},
+					},
+					InitialDelaySeconds: 5,
+					TimeoutSeconds:      15,
+					PeriodSeconds:       15,
+					FailureThreshold:    20,
+				},
+			},
+		}
+
+		pod := NewEtcdPod(m, initialCluster, "k8s", "new", "token", cs, metav1.OwnerReference{})
+		c := pod.Spec.Containers[0]
+
+		if c.StartupProbe.HTTPGet == nil || c.StartupProbe.HTTPGet.Path != "/health" {
+			t.Fatalf("expected custom startupProbe path=/health, got %+v", c.StartupProbe.HTTPGet)
+		}
+		if c.StartupProbe.InitialDelaySeconds != 5 || c.StartupProbe.TimeoutSeconds != 15 || c.StartupProbe.PeriodSeconds != 15 || c.StartupProbe.FailureThreshold != 20 {
+			t.Errorf("unexpected custom startupProbe timers: %+v", c.StartupProbe)
+		}
+	})
 }
