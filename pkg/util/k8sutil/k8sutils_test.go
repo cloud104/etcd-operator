@@ -15,6 +15,7 @@
 package k8sutil
 
 import (
+	"encoding/json"
 	"testing"
 
 	api "github.com/cloud104/etcd-operator/pkg/apis/etcd/v1beta2"
@@ -127,6 +128,10 @@ func TestNewEtcdPodProbes(t *testing.T) {
 	}
 }
 
+func int32Ptr(v int32) *int32 {
+	return &v
+}
+
 func TestCustomPodPolicyProbes(t *testing.T) {
 	m := &etcdutil.Member{
 		Name:      "k8s-test",
@@ -139,15 +144,15 @@ func TestCustomPodPolicyProbes(t *testing.T) {
 			Version:    "3.5.16",
 			Repository: "quay.io/coreos/etcd",
 			Pod: &api.PodPolicy{
-				StartupProbe: &v1.Probe{
-					TimeoutSeconds:   20,
-					FailureThreshold: 36,
+				StartupProbe: &api.Probe{
+					TimeoutSeconds:   int32Ptr(20),
+					FailureThreshold: int32Ptr(36),
 				},
-				ReadinessProbe: &v1.Probe{
-					TimeoutSeconds: 12,
+				ReadinessProbe: &api.Probe{
+					TimeoutSeconds: int32Ptr(12),
 				},
-				LivenessProbe: &v1.Probe{
-					PeriodSeconds: 90,
+				LivenessProbe: &api.Probe{
+					PeriodSeconds: int32Ptr(90),
 				},
 			},
 		}
@@ -158,22 +163,54 @@ func TestCustomPodPolicyProbes(t *testing.T) {
 		if c.StartupProbe.HTTPGet == nil || c.StartupProbe.HTTPGet.Path != "/livez" || c.StartupProbe.HTTPGet.Port.IntVal != 2381 {
 			t.Fatalf("expected startupProbe to keep default /livez:2381 handler, got %+v", c.StartupProbe.HTTPGet)
 		}
-		if c.StartupProbe.TimeoutSeconds != 20 || c.StartupProbe.FailureThreshold != 36 || c.StartupProbe.PeriodSeconds != 10 {
+		if c.StartupProbe.InitialDelaySeconds != 10 || c.StartupProbe.TimeoutSeconds != 20 || c.StartupProbe.FailureThreshold != 36 || c.StartupProbe.PeriodSeconds != 10 {
 			t.Errorf("unexpected startupProbe timers: %+v", c.StartupProbe)
 		}
 
 		if c.ReadinessProbe.HTTPGet == nil || c.ReadinessProbe.HTTPGet.Path != "/readyz" {
 			t.Fatalf("expected readinessProbe to keep default /readyz handler, got %+v", c.ReadinessProbe.HTTPGet)
 		}
-		if c.ReadinessProbe.TimeoutSeconds != 12 || c.ReadinessProbe.PeriodSeconds != 5 {
+		if c.ReadinessProbe.InitialDelaySeconds != 1 || c.ReadinessProbe.TimeoutSeconds != 12 || c.ReadinessProbe.PeriodSeconds != 5 {
 			t.Errorf("unexpected readinessProbe timers: %+v", c.ReadinessProbe)
 		}
 
 		if c.LivenessProbe.HTTPGet == nil || c.LivenessProbe.HTTPGet.Path != "/livez" {
 			t.Fatalf("expected livenessProbe to keep default /livez handler, got %+v", c.LivenessProbe.HTTPGet)
 		}
-		if c.LivenessProbe.PeriodSeconds != 90 || c.LivenessProbe.TimeoutSeconds != 10 {
+		if c.LivenessProbe.InitialDelaySeconds != 10 || c.LivenessProbe.PeriodSeconds != 90 || c.LivenessProbe.TimeoutSeconds != 10 {
 			t.Errorf("unexpected livenessProbe timers: %+v", c.LivenessProbe)
+		}
+	})
+
+	t.Run("explicit initialDelaySeconds=0 overrides default via JSON unmarshal", func(t *testing.T) {
+		rawPolicy := `{
+			"startupProbe": {"initialDelaySeconds": 0},
+			"readinessProbe": {"initialDelaySeconds": 0},
+			"livenessProbe": {"timeoutSeconds": 15}
+		}`
+		var policy api.PodPolicy
+		if err := json.Unmarshal([]byte(rawPolicy), &policy); err != nil {
+			t.Fatalf("failed to unmarshal pod policy: %v", err)
+		}
+
+		cs := api.ClusterSpec{
+			Version:    "3.5.16",
+			Repository: "quay.io/coreos/etcd",
+			Pod:        &policy,
+		}
+
+		pod := NewEtcdPod(m, initialCluster, "k8s", "new", "token", cs, metav1.OwnerReference{})
+		c := pod.Spec.Containers[0]
+
+		if c.StartupProbe.InitialDelaySeconds != 0 || c.StartupProbe.PeriodSeconds != 10 || c.StartupProbe.FailureThreshold != 24 {
+			t.Errorf("expected startupProbe initialDelaySeconds=0 with default timers, got %+v", c.StartupProbe)
+		}
+		if c.ReadinessProbe.InitialDelaySeconds != 0 || c.ReadinessProbe.PeriodSeconds != 5 || c.ReadinessProbe.TimeoutSeconds != 5 {
+			t.Errorf("expected readinessProbe initialDelaySeconds=0 with default timers, got %+v", c.ReadinessProbe)
+		}
+		// livenessProbe omitted initialDelaySeconds, so it must preserve the default (10s)
+		if c.LivenessProbe.InitialDelaySeconds != 10 || c.LivenessProbe.TimeoutSeconds != 15 {
+			t.Errorf("expected livenessProbe initialDelaySeconds=10 (default) and timeoutSeconds=15, got %+v", c.LivenessProbe)
 		}
 	})
 
@@ -182,7 +219,7 @@ func TestCustomPodPolicyProbes(t *testing.T) {
 			Version:    "3.5.16",
 			Repository: "quay.io/coreos/etcd",
 			Pod: &api.PodPolicy{
-				StartupProbe: &v1.Probe{
+				StartupProbe: &api.Probe{
 					ProbeHandler: v1.ProbeHandler{
 						HTTPGet: &v1.HTTPGetAction{
 							Path:   "/health",
@@ -190,10 +227,10 @@ func TestCustomPodPolicyProbes(t *testing.T) {
 							Scheme: v1.URISchemeHTTP,
 						},
 					},
-					InitialDelaySeconds: 5,
-					TimeoutSeconds:      15,
-					PeriodSeconds:       15,
-					FailureThreshold:    20,
+					InitialDelaySeconds: int32Ptr(5),
+					TimeoutSeconds:      int32Ptr(15),
+					PeriodSeconds:       int32Ptr(15),
+					FailureThreshold:    int32Ptr(20),
 				},
 			},
 		}

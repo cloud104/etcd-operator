@@ -1093,6 +1093,7 @@ spec:
                           description: Minimum consecutive failures for the probe to
                             be considered failed after having succeeded.
                           format: int32
+                          minimum: 1
                           type: integer
                         grpc:
                           description: GRPC specifies an action involving a GRPC port.
@@ -1146,15 +1147,18 @@ spec:
                           description: Number of seconds after the container has started
                             before probes are initiated.
                           format: int32
+                          minimum: 0
                           type: integer
                         periodSeconds:
                           description: How often (in seconds) to perform the probe.
                           format: int32
+                          minimum: 1
                           type: integer
                         successThreshold:
                           description: Minimum consecutive successes for the probe
                             to be considered successful after having failed.
                           format: int32
+                          minimum: 1
                           type: integer
                         tcpSocket:
                           description: TCPSocket specifies an action involving a TCP
@@ -1178,13 +1182,18 @@ spec:
                           description: Optional duration in seconds the pod needs to
                             terminate gracefully upon probe failure.
                           format: int64
+                          minimum: 1
                           type: integer
                         timeoutSeconds:
                           description: Number of seconds after which the probe times
                             out.
                           format: int32
+                          minimum: 1
                           type: integer
                       type: object
+                      x-kubernetes-validations:
+                        - message: at most one probe handler (exec, httpGet, tcpSocket, grpc) may be specified
+                          rule: '[has(self.exec), has(self.httpGet), has(self.tcpSocket), has(self.grpc)].filter(x, x).size() <= 1'
                     nodeSelector:
                       additionalProperties:
                         type: string
@@ -1380,6 +1389,7 @@ spec:
                           description: Minimum consecutive failures for the probe to
                             be considered failed after having succeeded.
                           format: int32
+                          minimum: 1
                           type: integer
                         grpc:
                           description: GRPC specifies an action involving a GRPC port.
@@ -1433,15 +1443,18 @@ spec:
                           description: Number of seconds after the container has started
                             before probes are initiated.
                           format: int32
+                          minimum: 0
                           type: integer
                         periodSeconds:
                           description: How often (in seconds) to perform the probe.
                           format: int32
+                          minimum: 1
                           type: integer
                         successThreshold:
                           description: Minimum consecutive successes for the probe
                             to be considered successful after having failed.
                           format: int32
+                          minimum: 1
                           type: integer
                         tcpSocket:
                           description: TCPSocket specifies an action involving a TCP
@@ -1465,13 +1478,18 @@ spec:
                           description: Optional duration in seconds the pod needs to
                             terminate gracefully upon probe failure.
                           format: int64
+                          minimum: 1
                           type: integer
                         timeoutSeconds:
                           description: Number of seconds after which the probe times
                             out.
                           format: int32
+                          minimum: 1
                           type: integer
                       type: object
+                      x-kubernetes-validations:
+                        - message: at most one probe handler (exec, httpGet, tcpSocket, grpc) may be specified
+                          rule: '[has(self.exec), has(self.httpGet), has(self.tcpSocket), has(self.grpc)].filter(x, x).size() <= 1'
                     resources:
                       description: Resources is the resource requirements for the etcd
                         container. This field cannot be updated once the cluster is
@@ -1689,6 +1707,7 @@ spec:
                           description: Minimum consecutive failures for the probe to
                             be considered failed after having succeeded.
                           format: int32
+                          minimum: 1
                           type: integer
                         grpc:
                           description: GRPC specifies an action involving a GRPC port.
@@ -1742,15 +1761,18 @@ spec:
                           description: Number of seconds after the container has started
                             before probes are initiated.
                           format: int32
+                          minimum: 0
                           type: integer
                         periodSeconds:
                           description: How often (in seconds) to perform the probe.
                           format: int32
+                          minimum: 1
                           type: integer
                         successThreshold:
                           description: Minimum consecutive successes for the probe
                             to be considered successful after having failed.
                           format: int32
+                          minimum: 1
                           type: integer
                         tcpSocket:
                           description: TCPSocket specifies an action involving a TCP
@@ -1774,13 +1796,18 @@ spec:
                           description: Optional duration in seconds the pod needs to
                             terminate gracefully upon probe failure.
                           format: int64
+                          minimum: 1
                           type: integer
                         timeoutSeconds:
                           description: Number of seconds after which the probe times
                             out.
                           format: int32
+                          minimum: 1
                           type: integer
                       type: object
+                      x-kubernetes-validations:
+                        - message: at most one probe handler (exec, httpGet, tcpSocket, grpc) may be specified
+                          rule: '[has(self.exec), has(self.httpGet), has(self.tcpSocket), has(self.grpc)].filter(x, x).size() <= 1'
                     tolerations:
                       description: Tolerations specifies the pod's tolerations.
                       items:

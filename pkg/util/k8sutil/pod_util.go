@@ -163,15 +163,18 @@ func NewEtcdProbe(isSecure bool) *v1.Probe {
 	}
 }
 
-func mergeProbe(base, override *v1.Probe) *v1.Probe {
+func mergeProbe(base *v1.Probe, override *api.Probe) *v1.Probe {
 	if override == nil {
 		return base
 	}
+
+	var res *v1.Probe
 	if base == nil {
-		return override.DeepCopy()
+		res = &v1.Probe{}
+	} else {
+		res = base.DeepCopy()
 	}
 
-	res := base.DeepCopy()
 	switch {
 	case override.Exec != nil || override.TCPSocket != nil || override.GRPC != nil:
 		res.ProbeHandler = *override.ProbeHandler.DeepCopy()
@@ -198,20 +201,20 @@ func mergeProbe(base, override *v1.Probe) *v1.Probe {
 		}
 	}
 
-	if override.InitialDelaySeconds > 0 {
-		res.InitialDelaySeconds = override.InitialDelaySeconds
+	if override.InitialDelaySeconds != nil {
+		res.InitialDelaySeconds = *override.InitialDelaySeconds
 	}
-	if override.TimeoutSeconds > 0 {
-		res.TimeoutSeconds = override.TimeoutSeconds
+	if override.TimeoutSeconds != nil {
+		res.TimeoutSeconds = *override.TimeoutSeconds
 	}
-	if override.PeriodSeconds > 0 {
-		res.PeriodSeconds = override.PeriodSeconds
+	if override.PeriodSeconds != nil {
+		res.PeriodSeconds = *override.PeriodSeconds
 	}
-	if override.SuccessThreshold > 0 {
-		res.SuccessThreshold = override.SuccessThreshold
+	if override.SuccessThreshold != nil {
+		res.SuccessThreshold = *override.SuccessThreshold
 	}
-	if override.FailureThreshold > 0 {
-		res.FailureThreshold = override.FailureThreshold
+	if override.FailureThreshold != nil {
+		res.FailureThreshold = *override.FailureThreshold
 	}
 	if override.TerminationGracePeriodSeconds != nil {
 		grace := *override.TerminationGracePeriodSeconds
