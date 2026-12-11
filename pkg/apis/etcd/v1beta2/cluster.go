@@ -162,6 +162,28 @@ type PodPolicy struct {
 	// '.cluster.local'.
 	// The default is to not set a cluster domain explicitly.
 	ClusterDomain string `json:"ClusterDomain"`
+
+	// LivenessProbe overrides or customizes the default liveness probe for the etcd container.
+	LivenessProbe *Probe `json:"livenessProbe,omitempty"`
+
+	// ReadinessProbe overrides or customizes the default readiness probe for the etcd container.
+	ReadinessProbe *Probe `json:"readinessProbe,omitempty"`
+
+	// StartupProbe overrides or customizes the default startup probe for the etcd container.
+	StartupProbe *Probe `json:"startupProbe,omitempty"`
+}
+
+// Probe mirrors v1.Probe with pointer numeric fields so unset fields can be
+// distinguished from explicit zero values (such as initialDelaySeconds: 0)
+// when merging with operator defaults.
+type Probe struct {
+	v1.ProbeHandler               `json:",inline"`
+	InitialDelaySeconds           *int32 `json:"initialDelaySeconds,omitempty"`
+	TimeoutSeconds                *int32 `json:"timeoutSeconds,omitempty"`
+	PeriodSeconds                 *int32 `json:"periodSeconds,omitempty"`
+	SuccessThreshold              *int32 `json:"successThreshold,omitempty"`
+	FailureThreshold              *int32 `json:"failureThreshold,omitempty"`
+	TerminationGracePeriodSeconds *int64 `json:"terminationGracePeriodSeconds,omitempty"`
 }
 
 // TODO: move this to initializer

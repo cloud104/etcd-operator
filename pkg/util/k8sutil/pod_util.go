@@ -79,6 +79,8 @@ func containerWithRequirements(c v1.Container, r v1.ResourceRequirements) v1.Con
 	return c
 }
 
+// NewEtcdLivessProbe checks if the local etcd process is alive.
+// Uses a long period (60s) because a failure kills the container (restartPolicy: Never).
 func NewEtcdLivessProbe(path string, isSecure bool) *v1.Probe {
 	return &v1.Probe{
 		ProbeHandler: v1.ProbeHandler{
@@ -98,6 +100,9 @@ func NewEtcdLivessProbe(path string, isSecure bool) *v1.Probe {
 		FailureThreshold:    3,
 	}
 }
+
+// NewEtcdReadynessProbe checks if the member has Raft quorum and is ready to serve client traffic.
+// Failures only remove the pod from Service endpoints without killing the container.
 func NewEtcdReadynessProbe(path string, isSecure bool) *v1.Probe {
 	return &v1.Probe{
 		ProbeHandler: v1.ProbeHandler{
@@ -118,6 +123,28 @@ func NewEtcdReadynessProbe(path string, isSecure bool) *v1.Probe {
 	}
 }
 
+// NewEtcdStartupProbe gives etcd up to 240s (24 * 10s) to finish initial DB load,
+// snapshot restore, and corruption checks before liveness probes take over.
+func NewEtcdStartupProbe(path string, isSecure bool) *v1.Probe {
+	return &v1.Probe{
+		ProbeHandler: v1.ProbeHandler{
+			HTTPGet: &v1.HTTPGetAction{
+				Path: path,
+				Port: intstr.IntOrString{
+					Type:   intstr.Int,
+					IntVal: 2381,
+				},
+				Scheme:      "HTTP",
+				HTTPHeaders: nil,
+			},
+		},
+		InitialDelaySeconds: 10,
+		TimeoutSeconds:      10,
+		PeriodSeconds:       10,
+		FailureThreshold:    24,
+	}
+}
+
 func NewEtcdProbe(isSecure bool) *v1.Probe {
 	// etcd pod is healthy only if it can participate in consensus
 	cmd := "ETCDCTL_API=3 etcdctl endpoint status"
@@ -134,6 +161,67 @@ func NewEtcdProbe(isSecure bool) *v1.Probe {
 		PeriodSeconds:       60,
 		FailureThreshold:    3,
 	}
+}
+
+func mergeProbe(base *v1.Probe, override *api.Probe) *v1.Probe {
+	if override == nil {
+		return base
+	}
+
+	var res *v1.Probe
+	if base == nil {
+		res = &v1.Probe{}
+	} else {
+		res = base.DeepCopy()
+	}
+
+	switch {
+	case override.Exec != nil || override.TCPSocket != nil || override.GRPC != nil:
+		res.ProbeHandler = *override.ProbeHandler.DeepCopy()
+	case override.HTTPGet != nil:
+		if res.HTTPGet == nil {
+			res.ProbeHandler = *override.ProbeHandler.DeepCopy()
+		} else {
+			if override.HTTPGet.Path != "" {
+				res.HTTPGet.Path = override.HTTPGet.Path
+			}
+			if override.HTTPGet.Port.IntVal != 0 || override.HTTPGet.Port.StrVal != "" {
+				res.HTTPGet.Port = override.HTTPGet.Port
+			}
+			if override.HTTPGet.Host != "" {
+				res.HTTPGet.Host = override.HTTPGet.Host
+			}
+			if override.HTTPGet.Scheme != "" {
+				res.HTTPGet.Scheme = override.HTTPGet.Scheme
+			}
+			if len(override.HTTPGet.HTTPHeaders) > 0 {
+				res.HTTPGet.HTTPHeaders = make([]v1.HTTPHeader, len(override.HTTPGet.HTTPHeaders))
+				copy(res.HTTPGet.HTTPHeaders, override.HTTPGet.HTTPHeaders)
+			}
+		}
+	}
+
+	if override.InitialDelaySeconds != nil {
+		res.InitialDelaySeconds = *override.InitialDelaySeconds
+	}
+	if override.TimeoutSeconds != nil {
+		res.TimeoutSeconds = *override.TimeoutSeconds
+	}
+	if override.PeriodSeconds != nil {
+		res.PeriodSeconds = *override.PeriodSeconds
+	}
+	if override.SuccessThreshold != nil {
+		res.SuccessThreshold = *override.SuccessThreshold
+	}
+	if override.FailureThreshold != nil {
+		res.FailureThreshold = *override.FailureThreshold
+	}
+	if override.TerminationGracePeriodSeconds != nil {
+		grace := *override.TerminationGracePeriodSeconds
+		res.TerminationGracePeriodSeconds = &grace
+	}
+
+	return res
 }
 
 func applyPodPolicy(clusterName string, pod *v1.Pod, policy *api.PodPolicy) {
@@ -158,6 +246,9 @@ func applyPodPolicy(clusterName string, pod *v1.Pod, policy *api.PodPolicy) {
 		pod.Spec.Containers[i] = containerWithRequirements(pod.Spec.Containers[i], policy.Resources)
 		if pod.Spec.Containers[i].Name == "etcd" {
 			pod.Spec.Containers[i].Env = append(pod.Spec.Containers[i].Env, policy.EtcdEnv...)
+			pod.Spec.Containers[i].LivenessProbe = mergeProbe(pod.Spec.Containers[i].LivenessProbe, policy.LivenessProbe)
+			pod.Spec.Containers[i].ReadinessProbe = mergeProbe(pod.Spec.Containers[i].ReadinessProbe, policy.ReadinessProbe)
+			pod.Spec.Containers[i].StartupProbe = mergeProbe(pod.Spec.Containers[i].StartupProbe, policy.StartupProbe)
 		}
 	}
 
